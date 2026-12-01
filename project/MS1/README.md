@@ -121,6 +121,11 @@ Open questions:
 - Distributed databases
 
 
+## Research Question
+
+#R1: Under growing backlogs and bursty due times, how do time-index polling and a database-backed timer wheel trade off scheduling lateness against database load, and how long are jobs delayed when a scheduler crashes?
+
+R2: Does one job queue per worker partition reduce dispatch contention compared to a global queue, and what does it cost in load imbalance and in the impact of a failing partition?
 
 ## Interface
 Contracts between client, schedulers, job queue, workers and database. Same for both approaches unless marked.
