@@ -2,7 +2,7 @@
 ## Team Members | Matriculation Nr.
 - Odin Albrecht | 12405198
 - David Mairhofer | 12425415
-- Maximillian Steindl |
+- Maximillian Steindl | 12413181
 - Maurits van Staalduinen | 12408092
 
 Claude Sonnet 5.5 used for handin formating, table formating, and clearer wording
