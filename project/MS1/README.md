@@ -9,7 +9,7 @@ Claude Sonnet 5.5 used for handin formating, table formating, and clearer wordin
 
 
 ## Initial Problem
-**Distributed Task Scheduler & Job Queue** \
+**Distributed Task Scheduler & Job Queue**
 We build a distributed task scheduler and job queue: delayed, recurring and multi-step jobs are executed on a pool of workers. This requires accurate timing, exclusive work assignment, and safe recovery when schedulers or workers crash or stall mid-task.
 
 ## State-of-the-art Exploration | Concrete Research Plan Comparing two Approaches
@@ -52,9 +52,9 @@ Weaknesses:
 - Bursts (many jobs due in the same second) are drained in `LIMIT`-sized batches, so lateness grows with burst size.
 
 #### Currently Implemented by
-> Netflix: dyno-queues (used by Conductor), Redis sorted set per shard with score = delivery time, consumers poll the range `[0, now]` and move items to an unacked set with a timeout. \
-> Meta: FOQS, priority queue on sharded MySQL, items have a `deliver_after` time and priority, a prefetcher polls the ready index of each shard, items are leased to consumers and redelivered after the lease expires. \
-> Dropbox: ATF (Async Task Framework), tasks stored in Edgestore with their scheduled time, store consumers poll for due tasks and push them to Kafka, executors heartbeat and report status. \
+> Netflix: dyno-queues (used by Conductor), Redis sorted set per shard with score = delivery time, consumers poll the range `[0, now]` and move items to an unacked set with a timeout. 
+> Meta: FOQS, priority queue on sharded MySQL, items have a `deliver_after` time and priority, a prefetcher polls the ready index of each shard, items are leased to consumers and redelivered after the lease expires. 
+> Dropbox: ATF (Async Task Framework), tasks stored in Edgestore with their scheduled time, store consumers poll for due tasks and push them to Kafka, executors heartbeat and report status. 
 > Airbnb: Dynein, scheduled jobs stored in DynamoDB partitioned by time, schedulers poll their partitions for due jobs and push them to SQS, short delays go straight to SQS delay queues.
 
 Open-source examples:
@@ -81,8 +81,8 @@ Weaknesses:
 - Relies on the local clock of the owner.
 
 #### Currently Implemented by
-> Apache Kafka: request purgatory (delayed produce/fetch requests), hierarchical timing wheels, a `DelayQueue` of non-empty buckets advances the clock so empty ticks are skipped. \
-> Netty: `HashedWheelTimer`, hashed wheel for large numbers of IO and connection timeouts. \
+> Apache Kafka: request purgatory (delayed produce/fetch requests), hierarchical timing wheels, a `DelayQueue` of non-empty buckets advances the clock so empty ticks are skipped.
+> Netty: `HashedWheelTimer`, hashed wheel for large numbers of IO and connection timeouts.
 > Linux kernel: timer wheel for kernel timers, reworked in 4.8 to non-cascading levels (less precision for far timers in exchange for cheaper inserts).
 
 ### Existing Hybrids
