@@ -1,7 +1,7 @@
 # MS1
-## Team Members | Matriculation Nr.: [TODO: Fill in Mat. Nr.]
+## Team Members | Matriculation Nr.
 - Odin Albrecht | 12405198
-- David Mairhofer |
+- David Mairhofer | 12425415
 - Maximillian Steindl |
 - Maurits van Staalduinen | 12408092
 
@@ -123,7 +123,7 @@ Open questions:
 
 ## Research Question
 
-#R1: Under growing backlogs and bursty due times, how do time-index polling and a database-backed timer wheel trade off scheduling lateness against database load, and how long are jobs delayed when a scheduler crashes?
+R1: Under growing backlogs and bursty due times, how do time-index polling and a database-backed timer wheel trade off scheduling lateness against database load, and how long are jobs delayed when a scheduler crashes?
 
 R2: Does one job queue per worker partition reduce dispatch contention compared to a global queue, and what does it cost in load imbalance and in the impact of a failing partition?
 
