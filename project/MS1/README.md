@@ -108,6 +108,8 @@ Jobs are stored as rows in a replicated database, indexed by their due time. Mul
 ### Approach B: Timer Wheel (scheduler-driven)
 Jobs are persisted in the same database, but due-time detection moves into the scheduler nodes. Each scheduler owns a share of the jobs and keeps them in an in-memory hierarchical timer wheel, where inserting a job costs O(1). When a slot's tick fires, the scheduler marks its jobs as dispatched in the database and writes them into the job queue. Workers send heartbeats to their scheduler, which detects dead or stalled workers and reassigns their jobs. Expected precision is around one tick, to be verified under load. If a scheduler crashes, another one takes over its share and rebuilds the wheel from the database before firing again.
 
+Presisting state across schedulers, and accept large enough simultaneous failures as possible cases. This may remove the need for a global database for recovery.
+
 ### Scheduler-Agnostic Design
 Both approaches hand due jobs to the workers through a job queue. Options:
 - Global queue: every scheduler writes to it, every worker consumes from it. Simple load balancing, possible contention.
