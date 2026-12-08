@@ -1,0 +1,21 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\begin{document}
+\begin{tikzpicture}[font=\footnotesize\bfseries, >={Stealth[length=2mm]},
+  st/.style={draw, rounded corners, inner sep=3pt}, lbl/.style={font=\footnotesize}]
+  \node[st] (w) {WAITING};
+  \node[st, right=0.9cm of w] (s) {SCHEDULED};
+  \node[st, right=0.9cm of s] (d) {DISPATCHED};
+  \node[st, below=1.0cm of d] (r) {RUNNING};
+  \node[st, below=0.7cm of r, xshift=-1.1cm] (ok) {SUCCEEDED};
+  \node[st, below=0.7cm of r, xshift=1.1cm] (f) {FAILED};
+  \draw[->] (w) -- node[above, lbl]{deps} (s);
+  \draw[->] (s) -- node[above, lbl]{due} (d);
+  \draw[->] (d) -- node[right, lbl]{/next} (r);
+  \draw[->] (r) -- (ok);
+  \draw[->] (r) -- node[right, lbl, pos=0.6]{last attempt} (f);
+  \draw[->] (r.west) -| node[below, lbl, pos=0.3]{error / lease expired} (s.south);
+  \draw[->] (d.north) to[bend right=35] node[above, lbl]{claim timeout} (s.north);
+\end{tikzpicture}
+\end{document}

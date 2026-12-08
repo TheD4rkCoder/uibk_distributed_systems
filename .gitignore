@@ -3,7 +3,7 @@
 **/*.fstate
 **/*.tfstate
 **/*.backup
-**/*.zip
+# **/*.zip
 **/.venv/
 **/.env
 **/.env_aws
@@ -17,3 +17,4 @@ ex06/dm/results/logs/
 ex06/dm/results/.mplconfig/
 ex05/.DS_Store
 .idea
+**/.DS_Store

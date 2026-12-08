@@ -1,0 +1,138 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+
+\makeatletter
+\newcommand*\titleheader[1]{\gdef\@titleheader{#1}}
+\AtBeginDocument{%
+  \let\st@red@title\@title
+  \def\@title{%
+    \bgroup\normalfont\large\centering\@titleheader\par\egroup
+    \vskip0.5em\st@red@title}
+}
+\makeatother
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% GENERAL DOCUMENT & VISUAL STANDARDS:
+% - Target Length: 6 to 8 pages in standard IEEE two-column format (including references).
+% - Core Focus: System Design & Component Research. Beyond building a functional distributed system, dedicate analytical depth to researching, comparing, and empirically evaluating design alternatives for a critical subsystem component (e.g., consensus variant, partitioning strategy, replication quorum, load-balancing policy, or failure detector).
+% - Figure Discipline: Keep figures compact and space-efficient (typically 0.5\columnwidth to 0.65\columnwidth; avoid wide figures that waste vertical space). Inside every diagram and plot, use a VERY LARGE font size (14pt–18pt equivalent at final scale) so labels, axes, and legends remain effortlessly readable despite the compact footprint.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% FILL YOUR PROJECT TITLE
+\title{Final Project Title*\\
+{\footnotesize \textsuperscript{*}Note: Replace this with an original, descriptive title reflecting both your system and the researched design component.}
+}
+
+\titleheader{2026 Distributed Systems PS/UE}
+
+% FILL PROJECT AUTHORS HERE
+\author{\IEEEauthorblockN{1\textsuperscript{st} Given Name Surname}
+\IEEEauthorblockA{email address}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
+\IEEEauthorblockA{email address}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Given Name Surname}
+\IEEEauthorblockA{email address}
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+% WRITING & DRAFTING GUIDELINES:
+% - Keep between 150 and 200 words. Write this section last.
+% - Structure in four clear sentences:
+%   1. Context & Problem: What distributed systems challenge and design trade-off does this project address?
+%   2. Proposed System & Component Research: What system did you build, and which architectural component/design alternatives did you investigate?
+%   3. Key Mechanisms: Highlight 1-2 core implementation features (e.g., replication, sharding, leader election, adaptive batching).
+%   4. Quantitative Results: State concrete empirical findings comparing your component variants (e.g., throughput in ops/sec, p99 latency, failover recovery time).
+% - Grounding rule: Cite only metrics actually measured in the evaluation; avoid unsupported superlatives.
+Provide a concise summary of this project, exposing the problem addressed, the system and component design alternatives investigated, and the primary numeric results obtained in the evaluation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+% Replace with 4 to 6 standard IEEE terms separated by commas (e.g., Distributed Systems, System Design, Fault Tolerance, Consensus Algorithms, Performance Evaluation).
+distributed systems, system design, fault tolerance, scalability, performance evaluation
+\end{IEEEkeywords}
+
+\section{Introduction}
+% WRITING & DRAFTING GUIDELINES (Target: ~1 to 1.25 pages):
+% - Funnel structure (3-4 paragraphs):
+%   1. Motivation: Introduce the broader domain and why the specific problem matters in distributed environments (e.g., network partitions, node crashes, state consistency).
+%   2. Component Design Challenge: Explain why the chosen subsystem (e.g., consensus, state replication, routing, caching) presents non-trivial trade-offs under scale or failure conditions.
+%   3. Contribution: Clearly state what your system does, summarize the component variants researched, and list your main design and empirical contributions (bullet points work well here).
+%   4. Paper Organization: Briefly outline the remaining sections in 2-3 sentences.
+% - Grounding rule: Define every technical term upon first use. Back all claims with citations (\cite{}) to foundational papers or established industry systems.
+Introduce your project in detail. Do not leave open questions, and define every distributed systems concept used during the project. Defend all technical claims properly with scientific references or established industry systems.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.55\columnwidth]{ds_image.png}}
+\caption{High-level system architecture. Keep the figure compact (0.5--0.65$\backslash$columnwidth) with minimal whitespace and very large, bold text labels so every component and arrow is immediately legible. Focus on logical roles and highlight the researched design component.}
+\label{fig}
+\end{figure}
+
+\section{Related Works}
+% WRITING & DRAFTING GUIDELINES (Target: ~0.75 to 1 page):
+% - Organize thematically (e.g., by consensus models, storage architectures, or scheduling paradigms) rather than listing papers chronologically.
+% - For each referenced work (\cite{}), summarize its core approach in 1-2 sentences and explicitly contrast it with your system and researched component (what you adopted, simplified, or adapted).
+% - Keep scope realistic: Compare against 5 to 8 foundational papers or classic systems relevant to your lab project.
+Provide a structured summary of similar systems and related scientific works. Use \cite{} to reference papers, and briefly contrast their approaches with your system design choices.
+
+\section{System Design and Component Research}
+% WRITING & DRAFTING GUIDELINES (Target: ~1.5 to 2 pages):
+% - Move from high-level architecture (referencing Fig.~\ref{fig}) to deep component-level design analysis using clear subsections:
+%   1. System Model & Assumptions: Explicitly state network assumptions (synchronous vs. partial synchrony vs. asynchronous), failure model (crash-stop vs. crash-recovery), and consistency guarantees.
+%   2. Overall Architecture & Protocol: Describe core components, message flows, and state transitions concisely.
+%   3. Component Research & Design Alternatives: Dedicate a dedicated subsection analyzing the core system design component you researched (e.g., comparing Design A vs. Design B, such as synchronous vs. asynchronous replication, static vs. consistent hashing, or eager vs. lazy state sync). Discuss theoretical complexity, CAP/PACELC trade-offs, and expected bottlenecks for each variant.
+% - Grounding rule: Describe only mechanisms actually implemented and tested in the codebase; keep explanations crisp and avoid unnecessary theoretical over-engineering.
+Describe your final project, moving from an abstract architectural overview to specific protocol details and a rigorous design analysis of your researched system component. Justify all architectural trade-offs clearly.
+
+\section{Implementation}
+% WRITING & DRAFTING GUIDELINES (Target: ~0.75 to 1 page):
+% - Detail the concrete software stack: programming languages, RPC/networking frameworks (e.g., gRPC, ZeroMQ, raw sockets), serialization formats (e.g., Protobuf, JSON), and storage engines.
+% - Explain how the researched component variants were cleanly modularized in code (e.g., via pluggable interfaces/strategies) so they could be benchmarked fairly under identical conditions.
+% - Note key concurrency, threading, or state-machine challenges resolved.
+% - Grounding rule: Reflect the exact structure, libraries, and dependencies present in the project repository.
+Provide specific details about the libraries, frameworks, and software used to implement your project and modularize the researched component. Provide a link to the \textit{GitLab} repository of the project as a footnote\footnote{GitLab repository: \url{https://gitlab.com/username/project-name}}.
+
+\section{Evaluation Setup}
+% WRITING & DRAFTING GUIDELINES (Target: ~0.75 to 1 page):
+% - Structure into subsections (e.g., Testbed & Infrastructure, Workloads & Datasets, Metrics & Configuration) to ensure full reproducibility.
+% - Infrastructure: Specify CPU, RAM, OS, network topology, containerization/orchestration (e.g., Docker, Kubernetes, bare-metal cluster), and fault/network injection tools (e.g., tc/netem, container kills).
+% - Parameters: List cluster sizes, replication factors, request rates, read/write ratios, payload sizes, and number of repetitions per experiment.
+Provide sufficient detail regarding the hardware/cloud infrastructure, datasets or workload generators, and system configurations to allow full reproduction of your experiments.
+
+\section{Evaluation Results}
+% WRITING & DRAFTING GUIDELINES (Target: ~1.5 to 2 pages):
+% - Organize by research question or experiment goal, explicitly comparing your researched component variants (e.g., Baseline vs. Variant A vs. Variant B across throughput, tail latency, and fault recovery).
+% - Follow a consistent pattern for each experiment:
+%   1. Objective & Hypothesis: Which component behavior or trade-off is tested, and what is expected?
+%   2. Execution: Which parameters vary and which remain fixed?
+%   3. Analysis: Interpret the plotted numbers—explain *why* bottlenecks, inflection points, or trade-offs occur rather than merely reading numbers off the graph.
+% - Visuals & Sizing: Keep plots compact (width=0.55\columnwidth to 0.65\columnwidth, trimmed margins) so they occupy minimal page space, while enforcing VERY LARGE font sizes (14pt–18pt) for axis titles, tick labels, and legends. Report percentiles (p50, p95, p99) and error bars where applicable.
+Present and explain your experimental results, detailing each experiment's purpose, execution, and comparative findings across your component designs. Justify the selected experiments and deeply analyze the underlying causes using compact, high-legibility figures.
+
+\section{Conclusions}
+% WRITING & DRAFTING GUIDELINES (Target: ~0.5 page):
+% - Paragraph 1 (Summary): Recap the system built, key takeaways from the component design research, and primary quantitative findings (no new claims).
+% - Paragraph 2 (Limitations & Future Work): Candidly identify 2-3 current limitations (e.g., single-point bottlenecks, lack of dynamic membership, memory constraints) and state concrete engineering steps to resolve them.
+Summarize the main contributions of your implementation and the primary conclusions drawn from your component evaluation. Precisely discuss current limitations and clarify how you would address them in future iterations.
+
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+\end{document}

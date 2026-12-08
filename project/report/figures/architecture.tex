@@ -1,0 +1,16 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\begin{document}
+\begin{tikzpicture}[font=\small\bfseries, >={Stealth[length=2mm]},
+  box/.style={draw, rounded corners, minimum height=0.8cm, align=center, inner sep=3pt}]
+  \node[box] (client) {Client};
+  \node[box, right=1.1cm of client, minimum width=2.5cm] (sched) {Scheduler\\[-1pt]{\footnotesize ready list}};
+  \node[box, right=1.3cm of sched] (worker) {Workers};
+  \node[box, below=1.0cm of sched, minimum width=2.5cm] (db) {PostgreSQL\\[-1pt]{\footnotesize jobs, runs, events}};
+  \node[draw, dashed, thick, rounded corners, fit=(sched), inner sep=4pt, label={[font=\footnotesize\bfseries]above:find due: A poll / B wheel}] (frame) {};
+  \draw[->] (client) -- node[above, font=\footnotesize]{submit} (frame);
+  \draw[<->] (frame) -- node[right, font=\footnotesize]{conditional writes} (db);
+  \draw[<-] (frame) -- node[above, font=\footnotesize]{/next} (worker);
+\end{tikzpicture}
+\end{document}

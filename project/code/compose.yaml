@@ -1,0 +1,55 @@
+# CLARIFICATION: this file was written with an LLM (Claude)
+# docker compose up -d --build          -> whole system (1 scheduler, WORKERS workers, default 2)
+# ./run_tests.sh                        -> tests against a fresh stack with short timeouts
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: scheduler
+      POSTGRES_DB: scheduler
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U scheduler
+      interval: 1s
+      retries: 30
+
+  scheduler:
+    build: .
+    command: uvicorn scheduler:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_URL: postgresql://scheduler:scheduler@db:5432/scheduler
+      POLL_S: ${POLL_S:-0.5}
+      LEASE_S: ${LEASE_S:-10}
+      CLAIM_TIMEOUT_S: ${CLAIM_TIMEOUT_S:-30}
+      LONG_POLL_S: ${LONG_POLL_S:-20}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/metrics')"
+      interval: 1s
+      retries: 30
+    depends_on:
+      db: { condition: service_healthy }
+
+  worker:
+    build: .
+    command: python -u worker.py
+    environment:
+      SCHEDULER_URLS: http://scheduler:8000
+    deploy:
+      replicas: ${WORKERS:-2}
+    depends_on:
+      scheduler: { condition: service_healthy }
+
+  tests:
+    build: .
+    command: pytest -v tests
+    environment:
+      API_URL: http://scheduler:8000
+    profiles: [test]  # only started by "docker compose run tests"
+
+volumes:
+  pgdata:
