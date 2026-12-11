@@ -5,7 +5,7 @@ Team: Odin Albrecht (12405198), David Mairhofer (12425415), Maximillian Steindl 
 This file is just containing notes for the final report.
 CLARIFICATION: code and notes written with an LLM (Claude), reviewed and adjusted by us.
 
-## Reminder for our Project Goal
+## Reminder for what our Project is
 
 Scheduler for delayed, recurring and multi-step jobs on a pool of workers. Each job goes to exactly one worker;
 crashed schedulers or workers must not lose jobs. We compare two ways of finding due jobs, everything else stays identical:
