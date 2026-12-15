@@ -1,14 +1,14 @@
 -- CLARIFICATION: this file was written with an LLM (Claude)
--- Loaded once by Postgres when the database volume is created (docker-entrypoint-initdb.d).
+-- Applied by every scheduler at startup (idempotent, under an advisory lock), so it lands on whichever node is primary.
 -- The database is the source of truth: everything else (queue messages, worker progress) can be rebuilt or is retried.
 
-CREATE TABLE workflows (
+CREATE TABLE IF NOT EXISTS workflows (
     id         BIGSERIAL PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- definition of a job, never changes after submit (except the cancelled flag)
-CREATE TABLE jobs (
+CREATE TABLE IF NOT EXISTS jobs (
     id              BIGSERIAL PRIMARY KEY,
     type            TEXT NOT NULL,
     payload         JSONB NOT NULL DEFAULT '{}',
@@ -24,7 +24,7 @@ CREATE TABLE jobs (
 );
 
 -- one row per execution slot: a one-shot job has one run, a recurring job one per cron time
-CREATE TABLE runs (
+CREATE TABLE IF NOT EXISTS runs (
     id               BIGSERIAL PRIMARY KEY,
     job_id           BIGINT NOT NULL REFERENCES jobs(id),
     state            TEXT NOT NULL,                -- WAITING SCHEDULED DISPATCHED RUNNING SUCCEEDED FAILED CANCELLED
@@ -43,11 +43,11 @@ CREATE TABLE runs (
 );
 
 -- the index the schedulers poll: only SCHEDULED runs, ordered by due time
-CREATE INDEX runs_due ON runs (due_at) WHERE state = 'SCHEDULED';
-CREATE INDEX runs_job ON runs (job_id);
+CREATE INDEX IF NOT EXISTS runs_due ON runs (due_at) WHERE state = 'SCHEDULED';
+CREATE INDEX IF NOT EXISTS runs_job ON runs (job_id);
 
 -- append-only history, written in the same transaction as every state change
-CREATE TABLE run_events (
+CREATE TABLE IF NOT EXISTS run_events (
     id        BIGSERIAL PRIMARY KEY,
     run_id    BIGINT NOT NULL REFERENCES runs(id),
     at        TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -57,4 +57,4 @@ CREATE TABLE run_events (
     fence     INT NOT NULL,
     info      TEXT
 );
-CREATE INDEX run_events_run ON run_events (run_id);
+CREATE INDEX IF NOT EXISTS run_events_run ON run_events (run_id);

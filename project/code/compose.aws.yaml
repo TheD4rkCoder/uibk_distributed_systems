@@ -1,0 +1,38 @@
+# CLARIFICATION: this file was written with an LLM (Claude)
+# AWS: one VM per role, infra/deploy.sh writes a .env per VM (COMPOSE_FILE=compose.yaml:compose.aws.yaml + the
+# variables below) and starts only that role's services with --no-deps:
+#   core         monitor, lb     monitor of the replicated db, lb lists the scheduler VMs by IP
+#   scheduler-N  db1, scheduler  every scheduler VM also runs one db data node (state is kept on the scheduler
+#                                VMs, MS1 feedback); "db1" is just this VM's node, its name in the cluster is DB_NAME
+#   worker-N     worker          WORKERS containers, SCHEDULER_URLS = every scheduler VM
+# The Postgres containers use the host network: the nodes reach each other and the monitor by private IP,
+# and pg_auto_failover allows connections from the VM's subnet (--pg-hba-lan, all VMs are in one subnet).
+services:
+  monitor:
+    network_mode: host
+    environment:
+      PG_HOSTNAME: ${PRIVATE_IP}
+
+  db1:
+    network_mode: host
+    environment:
+      PG_HOSTNAME: ${PRIVATE_IP}
+      PG_NAME: ${DB_NAME}
+      MONITOR_HOST: ${MONITOR_HOST}
+
+  scheduler:
+    environment:
+      DB_URL: ${DB_URL}
+      SCHEDULER_ID: ${SCHEDULER_ID}
+    deploy:
+      replicas: 1
+    ports: !override
+      - "8000:8000"
+
+  lb:
+    volumes: !override
+      - ./lb/haproxy.aws.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+
+  worker:
+    environment:
+      SCHEDULER_URLS: ${SCHEDULER_URLS}

@@ -1,0 +1,25 @@
+// CLARIFICATION: written with an LLM (Claude). Render: dot -Tpng topology.dot -o topology.png
+digraph topology {
+  rankdir=LR; dpi=160; nodesep=0.35; ranksep=0.55;
+  node [shape=box, style="rounded,filled", fillcolor="#f4f4f4", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=9, color="#555555"];
+
+  client [label="client", shape=oval, fillcolor=white];
+  lb [label="lb  (core VM)\nHAProxy, round robin\nover healthy schedulers"];
+  worker [label="worker × k\n(worker VMs)"];
+  sched [label="scheduler × N\n(one per VM)\nready list per node", shape=box3d, fillcolor="#fdf2d0"];
+  // replicated Postgres (pg_auto_failover), one data node per scheduler VM
+  primary [label="Postgres primary\n(on a scheduler VM)", shape=cylinder, fillcolor="#e3ecf7"];
+  standby [label="Postgres standby\n(on a scheduler VM)", shape=cylinder, fillcolor="#e3ecf7"];
+  monitor [label="monitor  (core VM)\nhealth checks,\npromotes the standby"];
+
+  client -> lb [label="submit / cancel / query"];
+  lb -> sched;
+  worker -> sched [label="next / heartbeat / complete\nrandom scheduler per call", style=dashed];
+  sched -> primary [label="read-write node of the host list\nSKIP LOCKED, conditional UPDATEs"];
+  primary -> standby [label="sync. replication", fontsize=8];
+  monitor -> primary [style=dotted, arrowhead=none];
+  monitor -> standby [style=dotted, arrowhead=none];
+  {rank=same; lb; worker}
+  {rank=same; primary; standby}
+}

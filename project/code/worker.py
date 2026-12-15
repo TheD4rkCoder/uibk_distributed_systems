@@ -7,11 +7,12 @@ The worker never talks to the database. While a job runs, the main thread sends 
 One job at a time per worker, more parallelism = more worker containers.
 """
 
-import itertools
 import os
+import random
 import socket
 import threading
 import time
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -25,14 +26,40 @@ def log(msg):
     print(f"{time.strftime('%H:%M:%S')} [{WORKER_ID}] {msg}", flush=True)
 
 
-def call(path, body):
-    """POST to the first scheduler that answers (any scheduler can handle any call, approach A - MS1)."""
+def scheduler_urls():
+    """Every scheduler behind SCHEDULER_URLS, in random order. A name can stand for several schedulers:
+    in compose "scheduler" resolves to all replicas, so scaled schedulers are found without a restart.
+    On AWS SCHEDULER_URLS lists the scheduler VMs by IP. The random order spreads the calls of all
+    workers over all schedulers."""
+    urls = []
     for url in SCHEDULER_URLS:
+        u = urlsplit(url)
+        port = u.port or 80
         try:
-            return http.post(url + path, json=body).json()
-        except httpx.HTTPError:
+            ips = {a[4][0] for a in socket.getaddrinfo(u.hostname, port, socket.AF_INET, socket.SOCK_STREAM)}
+        except socket.gaierror:
             continue
-    raise RuntimeError("no scheduler reachable")
+        urls += [f"{u.scheme}://{ip}:{port}" for ip in ips]
+    random.shuffle(urls)
+    return urls
+
+
+def call(path, body, retry_for=0.0):
+    """POST to the first scheduler that answers (any scheduler can handle any call, approach A - MS1).
+    An error status (5xx: the scheduler has no database, e.g. during a failover) counts as not answering.
+    retry_for: keep trying all schedulers for that many seconds before giving up."""
+    end = time.monotonic() + retry_for
+    while True:
+        for url in scheduler_urls():
+            try:
+                r = http.post(url + path, json=body)
+                r.raise_for_status()
+                return r.json()
+            except (httpx.HTTPError, ValueError):
+                continue
+        if time.monotonic() >= end:
+            raise RuntimeError(f"no scheduler answered {path}")
+        time.sleep(0.5)
 
 
 # ---------- job types ----------
@@ -84,7 +111,11 @@ def execute(msg, fence, lease_s):
             stop.set()
             outcome = {"error": "timeout"}
             break
-        reply = call("/heartbeat", {"worker_id": WORKER_ID, "runs": [{"run_id": msg["run_id"], "fence": fence}]})
+        try:
+            reply = call("/heartbeat", {"worker_id": WORKER_ID, "runs": [{"run_id": msg["run_id"], "fence": fence}]})
+        except RuntimeError as e:  # keep running, the next heartbeat may get through before the lease ends
+            log(f"run {msg['run_id']}: {e}")
+            continue
         status = reply.get(str(msg["run_id"]))
         if status == "lost":
             stop.set()
@@ -98,21 +129,33 @@ def execute(msg, fence, lease_s):
         body |= {"succeeded": False, "error": outcome["error"]}
     else:
         body |= {"succeeded": True, "result": outcome.get("result")}
-    reply = call("/complete", body)
+    # a database failover takes ~12 s: keep trying for a few leases, after that the run is retried anyway
+    try:
+        reply = call("/complete", body, retry_for=3 * lease_s)
+    except RuntimeError as e:
+        log(f"run {msg['run_id']}: result lost ({e}), the run is retried after its lease expired")
+        return
     log(f"run {msg['run_id']} attempt {msg['attempt']}: {'ok' if body['succeeded'] else body['error']} -> {reply['status']}")
 
 
 def next_run():
     """Long-poll the schedulers in turn until one hands out a run."""
-    for url in itertools.cycle(SCHEDULER_URLS):
-        try:
-            run = http.post(url + "/next", json={"worker_id": WORKER_ID}, timeout=60).json()
-        except httpx.HTTPError as e:
-            log(f"{url} not reachable: {e}")
+    while True:
+        urls = scheduler_urls()
+        if not urls:
+            log("no scheduler resolvable")
             time.sleep(1)
-            continue
-        if run["status"] == "ok":
-            return run
+        for url in urls:
+            try:
+                r = http.post(url + "/next", json={"worker_id": WORKER_ID}, timeout=60)
+                r.raise_for_status()
+                run = r.json()
+            except (httpx.HTTPError, ValueError) as e:
+                log(f"{url} not reachable: {e}")
+                time.sleep(1)
+                continue
+            if run["status"] == "ok":
+                return run
 
 
 def main():

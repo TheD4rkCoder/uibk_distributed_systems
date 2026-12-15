@@ -1,8 +1,11 @@
 # CLARIFICATION: this file was written with an LLM (Claude), based on ex05 and
 # https://github.com/alfonsof/terraform-aws-examples/blob/master/code/02-one-server/main.tf
 #
-# MS2: one VM that runs the whole stack with docker compose (db, redis, scheduler, workers).
-# MS3 will add more VMs (more schedulers / workers, replicated db).
+# MS3: one VM per role, every VM runs its part of the stack with docker compose (see deploy.sh):
+#   core        monitor of the replicated db (pg_auto_failover) + lb (entry point for clients)
+#   scheduler   one scheduler + one db data node per VM, var.schedulers VMs (>= 2 for a standby)
+#   worker      several worker containers per VM, var.worker_nodes VMs
+# All VMs in one availability zone = one default subnet, which the db nodes allow (pg_hba, --pg-hba-lan).
 
 terraform {
   required_providers {
@@ -18,6 +21,18 @@ provider "aws" {
 # key pair that already exists in the learner lab account: "vockey" (labsuser.pem) or your own
 variable "key_name" {
   default = "vockey"
+}
+
+variable "schedulers" {
+  default = 2
+}
+
+variable "availability_zone" {
+  default = "us-east-1a"
+}
+
+variable "worker_nodes" {
+  default = 1
 }
 
 # Look up the latest Amazon Linux 2023 AMI like in ex01.
@@ -72,14 +87,43 @@ resource "aws_security_group" "scheduler" {
   }
 }
 
-resource "aws_instance" "node" {
+resource "aws_instance" "core" {
   ami                    = data.aws_ami.al2023.id
-  instance_type          = "t3.small" # 2 GB RAM, t2.micro is too small for postgres + 4 python containers
+  instance_type          = "t3.small" # monitor (postgres) + lb
   key_name               = var.key_name
+  availability_zone      = var.availability_zone
   vpc_security_group_ids = [aws_security_group.scheduler.id]
   iam_instance_profile   = "LabInstanceProfile"
 
   tags = {
-    Name = "ds-project-node-1"
+    Name = "ds-project-core"
+  }
+}
+
+resource "aws_instance" "scheduler" {
+  count                  = var.schedulers
+  ami                    = data.aws_ami.al2023.id
+  instance_type          = "t3.small" # scheduler + postgres
+  key_name               = var.key_name
+  availability_zone      = var.availability_zone
+  vpc_security_group_ids = [aws_security_group.scheduler.id]
+  iam_instance_profile   = "LabInstanceProfile"
+
+  tags = {
+    Name = "ds-project-scheduler-${count.index + 1}"
+  }
+}
+
+resource "aws_instance" "worker" {
+  count                  = var.worker_nodes
+  ami                    = data.aws_ami.al2023.id
+  instance_type          = "t3.micro"
+  key_name               = var.key_name
+  availability_zone      = var.availability_zone
+  vpc_security_group_ids = [aws_security_group.scheduler.id]
+  iam_instance_profile   = "LabInstanceProfile"
+
+  tags = {
+    Name = "ds-project-worker-${count.index + 1}"
   }
 }

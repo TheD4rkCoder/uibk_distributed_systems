@@ -77,6 +77,14 @@ def test_delayed_job_is_dispatched_close_to_due_time():
     complete(run)
 
 
+def test_run_stays_scheduled_while_no_worker_waits():
+    """Schedulers only take due runs for waiting workers, so no run is parked at a scheduler nobody asks."""
+    job = submit()
+    time.sleep(1.5)  # three poll intervals, no /next call in the meantime
+    assert runs(job)[0]["state"] == "SCHEDULED"
+    complete(take(job))
+
+
 def test_same_idempotency_key_gives_same_job():
     a = submit(idempotency_key="order-42")
     b = submit(idempotency_key="order-42")

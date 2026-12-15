@@ -6,15 +6,23 @@ One process does two things:
 - a background loop that polls Postgres for due runs and keeps them in an in-memory ready list
 
 Workers long-poll POST /next: the scheduler takes a run from its ready list and hands it out.
+A scheduler only takes as many due runs as workers are waiting on it, so with several schedulers a run is never
+parked at a scheduler that no worker is asking (it stays SCHEDULED for a scheduler that has a waiting worker).
 Approach B (timer wheel, MS4) only replaces fetch_due(): the wheel fills the same ready list.
 
 All state changes are conditional UPDATEs (WHERE state = ... AND fence = ...), so several schedulers
 can run at the same time without applying the same transition twice. Postgres' now() is the only clock.
+
+Postgres is replicated (pg_auto_failover, primary + synchronous standby). DB_URL lists every node with
+target_session_attrs=read-write, so new connections always go to the current primary; connections to a
+failed primary are dropped by the pool's check and replaced.
 """
 
 import os
 import queue
+import re
 import socket
+import struct
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -25,19 +33,64 @@ from croniter import croniter
 from fastapi import FastAPI, HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+import psycopg_pool.base
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
-DB_URL = os.environ.get("DB_URL", "postgresql://scheduler:scheduler@localhost:5432/scheduler")
-SCHEDULER_ID = os.environ.get("SCHEDULER_ID", socket.gethostname())
+
+def skip_name(buf, i):
+    """Index after a DNS name at buf[i] (labels, ending in a 0 byte or a compression pointer)."""
+    while buf[i] and buf[i] < 0xC0:
+        i += 1 + buf[i]
+    return i + (2 if buf[i] >= 0xC0 else 1)
+
+
+def compose_name():
+    """Name of this replica as compose numbers it (scheduler-1, scheduler-2, ...), else the hostname.
+    The hostname of a compose replica is its container id, but Docker's DNS (127.0.0.11) answers a reverse
+    lookup of the container's IP with <project>-scheduler-<n>.<network>. Asked directly over UDP, because
+    gethostbyaddr would read /etc/hosts first and return the container id again."""
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        qname = b"".join(bytes([len(p)]) + p.encode() for p in [*reversed(ip.split(".")), "in-addr", "arpa"]) + b"\0"
+        query = struct.pack(">6H", 0x5c5c, 0x0100, 1, 0, 0, 0) + qname + struct.pack(">2H", 12, 1)  # PTR, IN
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(1)
+            sock.sendto(query, ("127.0.0.11", 53))
+            resp = sock.recv(512)
+        if struct.unpack(">H", resp[6:8])[0] == 0:
+            return socket.gethostname()  # no answer: not in compose
+        i = skip_name(resp, 12 + len(qname) + 4) + 10  # header, question, answer name, type/class/ttl/length
+        label = resp[i + 1:i + 1 + resp[i]].decode()  # first label of the PTR target, e.g. code-scheduler-2
+        m = re.search(r"(scheduler-\d+)$", label)
+        return m.group(1) if m else socket.gethostname()
+    except (OSError, IndexError, struct.error, UnicodeDecodeError):
+        return socket.gethostname()
+
+
+DB_URL = os.environ.get(
+    "DB_URL", "postgresql://postgres@db1:5432,db2:5432/scheduler?target_session_attrs=read-write&connect_timeout=2&tcp_user_timeout=3000&keepalives_idle=2&keepalives_interval=1&keepalives_count=2")
+SCHEDULER_ID = os.environ.get("SCHEDULER_ID") or compose_name()  # AWS sets it explicitly
 POLL_S = float(os.environ.get("POLL_S", "0.5"))  # poll interval, bounds the scheduling precision
 LEASE_S = float(os.environ.get("LEASE_S", "10"))  # a worker must heartbeat within this time
 CLAIM_TIMEOUT_S = float(os.environ.get("CLAIM_TIMEOUT_S", "30"))  # DISPATCHED but never handed out -> SCHEDULED again
 LONG_POLL_S = float(os.environ.get("LONG_POLL_S", "20"))  # how long /next waits for work before answering "empty"
 READY_MAX = int(os.environ.get("READY_MAX", "100"))  # max runs in the ready list (backpressure)
 
-pool = ConnectionPool(DB_URL, kwargs={"row_factory": dict_row}, open=False)
+# While the primary is down, the pool reconnects with exponential backoff (1, 2, 4, 8, ... s): after a 55 s
+# failover the next attempt only came at ~63 s. A constant 0.5 s finds the new primary right after promotion.
+psycopg_pool.base.AttemptWithBackoff.INITIAL_DELAY = 0.5
+psycopg_pool.base.AttemptWithBackoff.DELAY_BACKOFF = 1.0
+# check: test a connection before handing it out, so connections to a failed primary are not reused
+# timeout: a request fails after 5 s without a connection instead of hanging (default 30 s)
+# max_size: connections stuck on an unreachable old primary do not block new ones to the new primary
+# (DB_URL also sets tcp_user_timeout / keepalives, so a connection without answers fails after ~3 s)
+pool = ConnectionPool(DB_URL, kwargs={"row_factory": dict_row}, open=False, check=ConnectionPool.check_connection,
+                      timeout=5, min_size=4, max_size=20)
 ready = queue.Queue()  # runs this scheduler has marked DISPATCHED, waiting for a worker
+waiting = 0  # /next calls currently waiting on this scheduler = how many runs it may take
+waiting_lock = threading.Lock()
+worker_arrived = threading.Event()  # set by /next, wakes dispatch_loop early while there is a backlog
 
 
 def log_event(cur, run_id, old, new, actor, fence, info=None):
@@ -76,10 +129,11 @@ def retry_or_fail(cur, run, actor, error):
 
 def fetch_due():
     """Approach A: find due runs in the time index, mark them DISPATCHED and put them into the ready list.
-    SKIP LOCKED lets several schedulers poll the same index without blocking each other."""
-    room = READY_MAX - ready.qsize()
+    SKIP LOCKED lets several schedulers poll the same index without blocking each other.
+    Returns True if more runs may be due than were taken (backlog), see dispatch_loop."""
+    room = min(READY_MAX, waiting) - ready.qsize()
     if room <= 0:
-        return  # backpressure: runs stay SCHEDULED in the database, overload shows up as lateness
+        return True  # no idle worker here: runs stay SCHEDULED for another scheduler, overload shows up as lateness
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
             """UPDATE runs r SET state = 'DISPATCHED', dispatched_at = now(), scheduler_id = %s
@@ -108,6 +162,32 @@ def fetch_due():
     # only after the commit, a worker must not get a run that is not DISPATCHED yet
     for r in runs:
         ready.put(r)
+    return len(runs) == room
+
+
+def release_surplus():
+    """More runs in the ready list than workers waiting (a worker gave up its long poll or died after the run
+    was fetched for it): give the surplus back right away instead of after CLAIM_TIMEOUT_S, so another
+    scheduler with a waiting worker can take it. The conditional UPDATE skips runs handed out in the meantime."""
+    surplus = []
+    while ready.qsize() > waiting:
+        try:
+            surplus.append(ready.get_nowait())
+        except queue.Empty:
+            break
+    if not surplus:
+        return
+    with pool.connection() as conn, conn.cursor() as cur:
+        for r in surplus:
+            cur.execute(
+                """UPDATE runs SET state = 'SCHEDULED'
+                   WHERE id = %s AND state = 'DISPATCHED' AND attempt = %s AND scheduler_id = %s
+                   RETURNING fence""",
+                (r["run_id"], r["attempt"], SCHEDULER_ID),
+            )
+            row = cur.fetchone()
+            if row:
+                log_event(cur, r["run_id"], "DISPATCHED", "SCHEDULED", SCHEDULER_ID, row["fence"], "no worker waiting")
 
 
 def expire_leases():
@@ -161,10 +241,30 @@ def update_workflows():
             log_event(cur, r["id"], "WAITING", "CANCELLED", SCHEDULER_ID, r["fence"], "dependency did not succeed")
 
 
-def scheduler_loop():
+def dispatch_loop():
+    """Fills the ready list: every POLL_S, and under a backlog also as soon as a worker arrives at /next.
+    A fetch takes at most one run per waiting worker, so with only the poll interval a worker could get
+    at most one run per POLL_S (2 workers: ~4 runs/s, measured lateness grew to 40 s at 10 jobs/s).
+    Waking on arrival only while there is a backlog keeps the database load at one query per POLL_S when
+    nothing is due, and at about one query per hand-out under load."""
     while True:
         try:
-            fetch_due()
+            release_surplus()
+            backlog = fetch_due()
+        except Exception as e:  # database down: keep trying, nothing is lost
+            print(f"[{SCHEDULER_ID}] dispatch failed: {e}", flush=True)
+            backlog = False
+        if backlog:
+            worker_arrived.wait(POLL_S)
+            worker_arrived.clear()
+        else:
+            time.sleep(POLL_S)
+
+
+def scheduler_loop():
+    """Housekeeping: expired leases, unclaimed runs of crashed schedulers, workflow steps."""
+    while True:
+        try:
             expire_leases()
             redispatch_unclaimed()
             update_workflows()
@@ -173,11 +273,23 @@ def scheduler_loop():
         time.sleep(POLL_S)
 
 
+def apply_schema():
+    """Every scheduler applies the (idempotent) schema at startup; the advisory lock keeps two schedulers
+    from creating the same table at the same time."""
+    with open(os.path.join(os.path.dirname(__file__), "schema.sql")) as f:
+        sql = f.read()
+    with pool.connection() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(1)")
+        conn.execute(sql)
+
+
 @asynccontextmanager
 async def lifespan(app):
     # every waiting /next call holds a thread, the default limit of 40 would cap the number of workers
     anyio.to_thread.current_default_thread_limiter().total_tokens = 500
-    pool.open(wait=True)
+    pool.open(wait=True, timeout=120)  # the primary may still be starting up
+    apply_schema()
+    threading.Thread(target=dispatch_loop, daemon=True).start()
     threading.Thread(target=scheduler_loop, daemon=True).start()
     yield
     pool.close()
@@ -326,6 +438,14 @@ def get_history(job_id: int):
         return cur.fetchall()
 
 
+@app.get("/health")
+def health():
+    """For the load balancer and compose: this scheduler is up and reaches the database."""
+    with pool.connection() as conn:
+        conn.execute("SELECT 1")
+    return {"scheduler_id": SCHEDULER_ID, "status": "ok"}
+
+
 @app.get("/metrics")
 def metrics():
     with pool.connection() as conn, conn.cursor() as cur:
@@ -339,7 +459,7 @@ def metrics():
                      WHERE dispatched_at IS NOT NULL AND attempt = 1 ORDER BY dispatched_at DESC LIMIT 1000) t"""
         )
         lateness = cur.fetchone()
-    return {"scheduler_id": SCHEDULER_ID, "runs": states, "ready": ready.qsize(),
+    return {"scheduler_id": SCHEDULER_ID, "runs": states, "ready": ready.qsize(), "waiting_workers": waiting,
             "lateness_ms": {"p50": lateness["p50"], "p99": lateness["p99"]}}
 
 
@@ -373,6 +493,18 @@ def next_run(w: NextIn):
     """Long poll: wait up to LONG_POLL_S for a run from the ready list and hand it to this worker.
     The UPDATE only matches while the run is still DISPATCHED by us, so a run that was cancelled
     or redispatched in the meantime is skipped, and no run is handed out twice."""
+    global waiting
+    with waiting_lock:
+        waiting += 1
+    worker_arrived.set()
+    try:
+        return wait_for_run(w)
+    finally:
+        with waiting_lock:
+            waiting -= 1
+
+
+def wait_for_run(w):
     end = time.monotonic() + LONG_POLL_S
     while (left := end - time.monotonic()) > 0:
         try:
