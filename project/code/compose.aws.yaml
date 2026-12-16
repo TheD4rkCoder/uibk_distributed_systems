@@ -20,14 +20,16 @@ services:
       PG_NAME: ${DB_NAME}
       MONITOR_HOST: ${MONITOR_HOST}
 
+  # host network as well: on the bridge network, connections to the db node on the same VM come from the
+  # container's bridge IP (172.x), which the node's pg_hba (VPC subnet only) rejects
   scheduler:
+    network_mode: host
     environment:
       DB_URL: ${DB_URL}
       SCHEDULER_ID: ${SCHEDULER_ID}
     deploy:
       replicas: 1
-    ports: !override
-      - "8000:8000"
+    ports: !reset []
 
   lb:
     volumes: !override

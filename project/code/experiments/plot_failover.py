@@ -14,7 +14,8 @@ import matplotlib.pyplot as plt
 src, out, names = sys.argv[1], sys.argv[2], sys.argv[3:]
 AT = 15  # fault time used by db_faults.sh
 labels = {"kill_primary_default": "kill primary\n(default timeouts)", "kill_primary": "kill primary",
-          "kill_standby": "kill standby", "partition_primary": "partition primary", "pause_primary": "pause primary (30 s)"}
+          "kill_standby": "kill standby", "partition_primary": "partition primary", "pause_primary": "pause primary (30 s)",
+          "aws_kill_scheduler": "AWS: kill scheduler", "aws_kill_node": "AWS: kill scheduler VM\n(scheduler + db primary)"}
 
 fig, ax = plt.subplots(figsize=(6, 0.45 * len(names) + 0.7))
 for row, name in enumerate(reversed(names)):

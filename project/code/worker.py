@@ -139,12 +139,14 @@ def execute(msg, fence, lease_s):
 
 
 def next_run():
-    """Long-poll the schedulers in turn until one hands out a run."""
+    """Long-poll the schedulers in turn until one hands out a run.
+    Sleep only after every scheduler failed: sleeping after each failed one cost ~1 s per poll whenever a
+    dead scheduler came first (measured on AWS: lateness grew to 17 s after killing one of two schedulers)."""
     while True:
         urls = scheduler_urls()
         if not urls:
             log("no scheduler resolvable")
-            time.sleep(1)
+        reached = False
         for url in urls:
             try:
                 r = http.post(url + "/next", json={"worker_id": WORKER_ID}, timeout=60)
@@ -152,10 +154,12 @@ def next_run():
                 run = r.json()
             except (httpx.HTTPError, ValueError) as e:
                 log(f"{url} not reachable: {e}")
-                time.sleep(1)
                 continue
+            reached = True
             if run["status"] == "ok":
                 return run
+        if not reached:
+            time.sleep(1)
 
 
 def main():

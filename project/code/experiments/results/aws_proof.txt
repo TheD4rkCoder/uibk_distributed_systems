@@ -1,0 +1,31 @@
+# terraform output
+core_private_ip = "172.31.46.165"
+core_public_ip = "34.228.224.3"
+scheduler_private_ips = "172.31.40.60 172.31.47.61"
+scheduler_public_ips = "13.217.82.112 100.30.186.3"
+worker_public_ips = "13.217.108.230"
+
+# containers per VM
+## 34.228.224.3
+scheduler-lb-1  Up 11 minutes
+scheduler-monitor-1  Up 11 minutes (healthy)
+## 13.217.82.112
+scheduler-db1-1  Up 27 seconds (healthy)
+scheduler-scheduler-1  Up 24 seconds (healthy)
+## 100.30.186.3
+scheduler-db1-1  Up 11 minutes (healthy)
+scheduler-scheduler-1  Up 4 minutes (healthy)
+## 13.217.108.230
+scheduler-worker-1  Up 10 minutes
+scheduler-worker-2  Up 10 minutes
+scheduler-worker-3  Up 10 minutes
+scheduler-worker-4  Up 10 minutes
+
+# lb round robin: curl http://<core>:8000/health x4
+{"scheduler_id":"scheduler-2","status":"ok"}
+{"scheduler_id":"scheduler-1","status":"ok"}
+{"scheduler_id":"scheduler-2","status":"ok"}
+{"scheduler_id":"scheduler-1","status":"ok"}
+
+# curl http://<core>:8000/metrics
+{"scheduler_id":"scheduler-2","runs":{"CANCELLED":5,"FAILED":2,"SUCCEEDED":1074},"ready":0,"waiting_workers":1,"lateness_ms":{"p50":4786.9745,"p99":16412.44143}}
